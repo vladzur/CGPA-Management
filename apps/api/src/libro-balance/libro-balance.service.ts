@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import { Transaccion, Documento } from '@cgpa/shared';
 import { DocumentosService } from '../documentos/documentos.service';
 import { GenerateBalanceBookDto } from './dto/generate-balance-book.dto';
+import { formatSignedCurrency } from './libro-balance-format';
 
 interface Totals {
   ingresos: number;
@@ -157,7 +158,9 @@ export class LibroBalanceService {
     );
 
     // Ordenar en memoria para evitar necesidad de índice compuesto con numero_secuencia
-    transacciones.sort((a, b) => (a.numero_secuencia ?? 0) - (b.numero_secuencia ?? 0));
+    transacciones.sort(
+      (a, b) => (a.numero_secuencia ?? 0) - (b.numero_secuencia ?? 0),
+    );
 
     return transacciones;
   }
@@ -205,9 +208,9 @@ export class LibroBalanceService {
   private buildDescripcion(periodoLabel: string, totals: Totals): string {
     return (
       `Libro de Balance del período ${periodoLabel}. ` +
-      `Total Ingresos: $${totals.ingresos.toLocaleString('es-CL')}, ` +
-      `Total Egresos: $${totals.egresos.toLocaleString('es-CL')}, ` +
-      `Balance Neto: $${totals.balance.toLocaleString('es-CL')}, ` +
+      `Total Ingresos: ${formatSignedCurrency(totals.ingresos)}, ` +
+      `Total Egresos: ${formatSignedCurrency(-totals.egresos)}, ` +
+      `Balance Neto: ${formatSignedCurrency(totals.balance)}, ` +
       `Transacciones: ${totals.count}`
     );
   }
@@ -386,10 +389,14 @@ export class LibroBalanceService {
           lineBreak: false,
         });
 
-        doc.text(`$${row.monto.toLocaleString('es-CL')}`, colX.monto, y + 4, {
-          width: colMonto,
-          align: 'right',
-        });
+        const signedMonto = row.tipo === 'EGRESO' ? -row.monto : row.monto;
+        doc
+          .fillColor(tipoColor)
+          .text(formatSignedCurrency(signedMonto), colX.monto, y + 4, {
+            width: colMonto,
+            align: 'right',
+          });
+        doc.fillColor('#000000');
 
         // Línea separadora sutil
         doc
@@ -416,21 +423,35 @@ export class LibroBalanceService {
       doc
         .fontSize(12)
         .font('Helvetica-Bold')
+        .fillColor('#000000')
         .text('RESUMEN', marginLeft, doc.y);
       doc.moveDown(0.5);
 
       doc.fontSize(10).font('Helvetica');
       const resumenLineas = [
-        `Total Ingresos:       $${totals.ingresos.toLocaleString('es-CL')}`,
-        `Total Egresos:         $${totals.egresos.toLocaleString('es-CL')}`,
-        `Balance Neto:          $${totals.balance.toLocaleString('es-CL')}`,
-        `Total Transacciones:   ${totals.count}`,
+        {
+          texto: `Total Ingresos:       ${formatSignedCurrency(totals.ingresos)}`,
+          color: '#000000',
+        },
+        {
+          texto: `Total Egresos:         ${formatSignedCurrency(-totals.egresos)}`,
+          color: totals.egresos > 0 ? '#8B0000' : '#000000',
+        },
+        {
+          texto: `Balance Neto:          ${formatSignedCurrency(totals.balance)}`,
+          color: totals.balance < 0 ? '#8B0000' : '#000000',
+        },
+        {
+          texto: `Total Transacciones:   ${totals.count}`,
+          color: '#000000',
+        },
       ];
 
       for (const linea of resumenLineas) {
-        doc.text(linea, resumenX, doc.y);
+        doc.fillColor(linea.color).text(linea.texto, resumenX, doc.y);
         doc.moveDown(0.3);
       }
+      doc.fillColor('#000000');
 
       // ─── PIE DE PÁGINA (hash + QR o marca de borrador) ──────────
       const footerMargin = 40;
@@ -489,7 +510,9 @@ export class LibroBalanceService {
           // Si el QR se sale del margen inferior, ajustar hacia arriba
           const adjustedQrY = qrBottom > maxY ? maxY - qrSize : qrY;
 
-          doc.rect(qrX - 3, adjustedQrY - 3, qrSize + 6, qrSize + 6).fill('#ffffff');
+          doc
+            .rect(qrX - 3, adjustedQrY - 3, qrSize + 6, qrSize + 6)
+            .fill('#ffffff');
 
           const qrBuffer = Buffer.from(
             documento.qr_base64.replace(/^data:image\/png;base64,/, ''),

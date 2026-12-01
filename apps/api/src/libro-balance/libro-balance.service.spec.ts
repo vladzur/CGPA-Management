@@ -300,6 +300,108 @@ describe('LibroBalanceService', () => {
       expect(createCall.descripcion).toContain('100');
     });
 
+    it('should render expenses as negative amounts and income as positive amounts', async () => {
+      const txs = [
+        buildTransaccion({
+          tipo: 'INGRESO',
+          monto: 150000,
+          numero_secuencia: 1,
+        }),
+        buildTransaccion({
+          tipo: 'EGRESO',
+          monto: 50000,
+          numero_secuencia: 2,
+        }),
+      ];
+
+      const mockCollection = {
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        get: jest
+          .fn()
+          .mockResolvedValue(
+            createQuerySnapshot(
+              txs.map((t, i) => ({ id: `tx-${i + 1}`, data: t })),
+            ),
+          ),
+      };
+
+      jest
+        .spyOn(mockFirestore, 'collection')
+        .mockReturnValue(mockCollection as any);
+
+      await service.generateBalanceBook(
+        { ...dtoBase, modo: 'borrador' },
+        'user-1',
+        'Admin',
+      );
+
+      const texts = (mockPdfDoc.text as jest.Mock).mock.calls.map(
+        (call: unknown[]) => String(call[0]),
+      );
+
+      expect(texts).toContain('$150.000');
+      expect(texts).toContain('-$50.000');
+      expect(
+        texts.some((text) => /Total Ingresos:\s+\$150\.000/.test(text)),
+      ).toBe(true);
+      expect(
+        texts.some((text) => /Total Egresos:\s+-\$50\.000/.test(text)),
+      ).toBe(true);
+      expect(
+        texts.some((text) => /Balance Neto:\s+\$100\.000/.test(text)),
+      ).toBe(true);
+    });
+
+    it('should render a negative net balance when expenses exceed income', async () => {
+      const txs = [
+        buildTransaccion({
+          tipo: 'INGRESO',
+          monto: 10000,
+          numero_secuencia: 1,
+        }),
+        buildTransaccion({
+          tipo: 'EGRESO',
+          monto: 40000,
+          numero_secuencia: 2,
+        }),
+      ];
+
+      const mockCollection = {
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        get: jest
+          .fn()
+          .mockResolvedValue(
+            createQuerySnapshot(
+              txs.map((t, i) => ({ id: `tx-${i + 1}`, data: t })),
+            ),
+          ),
+      };
+
+      jest
+        .spyOn(mockFirestore, 'collection')
+        .mockReturnValue(mockCollection as any);
+
+      await service.generateBalanceBook(dtoBase, 'user-1', 'Admin');
+
+      const texts = (mockPdfDoc.text as jest.Mock).mock.calls.map(
+        (call: unknown[]) => String(call[0]),
+      );
+
+      expect(
+        texts.some((text) => /Balance Neto:\s+-\$30\.000/.test(text)),
+      ).toBe(true);
+      expect(
+        texts.some((text) => /Total Egresos:\s+-\$40\.000/.test(text)),
+      ).toBe(true);
+
+      const createCall = (mockDocsService.create as jest.Mock).mock.calls[0][0];
+      expect(createCall.monto).toBe(-30000);
+      expect(createCall.descripcion).toMatch(/Total Egresos: -\$40\.000/);
+      expect(createCall.descripcion).toMatch(/Balance Neto: -\$30\.000/);
+    });
+
     it('debe usar rango de fechas personalizado', async () => {
       const txs = [
         buildTransaccion({
@@ -606,7 +708,7 @@ describe('LibroBalanceService', () => {
       const imageCall = mockPdfDoc.image.mock.calls[0] as any[];
       expect(imageCall).toBeDefined();
       const qrY = imageCall[2] as number;
-      const qrSize = (imageCall[3] as any).height as number;
+      const qrSize = imageCall[3].height as number;
       const pageH = mockPdfDoc.page.height as number;
       const marginBottom = mockPdfDoc.page.margins.bottom as number;
       expect(qrY + qrSize).toBeLessThanOrEqual(pageH - marginBottom);
