@@ -19,7 +19,7 @@ export class CreatePagoDto {
   monto: number;
   pagador_email: string;
   pagador_nombre: string;
-  /** Estudiante o curso, solo aplica a la cuota anual. */
+  /** Familia o estudiante, solo aplica a la cuota anual. */
   estudiante?: string;
 }
 
@@ -44,7 +44,7 @@ export const CreatePagoSchema = z
     estudiante: z
       .string()
       .trim()
-      .max(120, 'El estudiante o curso es demasiado largo')
+      .max(120, 'El dato de familia o estudiante es demasiado largo')
       .optional(),
   })
   .superRefine((datos, ctx) => {
@@ -52,7 +52,7 @@ export const CreatePagoSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['estudiante'],
-        message: 'El estudiante solo aplica a la cuota anual',
+        message: 'La familia o estudiante solo aplica a la cuota anual',
       });
     }
   });

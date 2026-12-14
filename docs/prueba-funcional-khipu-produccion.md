@@ -4,6 +4,10 @@
 > directamente en producción, sin depender de un ambiente GCP de staging y sin
 > exponer el backend local a internet.
 >
+> **Estado actual:** el botón está **publicado** desde `v3.5.0`
+> (`PAGOS_HABILITADOS = true`). Este procedimiento queda para validar cambios y
+> para ocultar el botón temporalmente si fuera necesario.
+>
 > Contexto técnico: [integracion-pasarelas-pago.md](integracion-pasarelas-pago.md).
 > Especificación del proveedor: [boton_de_pago.md](boton_de_pago.md).
 > Alternativa local con túnel: [prueba-funcional-khipu-sandbox.md](prueba-funcional-khipu-sandbox.md).
@@ -17,14 +21,13 @@ notebook, el ISP puede impedir que Khipu lo alcance, por lo que el webhook nunca
 llega y el flujo no se puede validar de punta a punta. La alternativa es:
 
 1. desplegar el código real en producción;
-2. mantener el botón **oculto** del menú, pie y sitemap;
-3. entrar directo a `https://cgpagrahambell.cl/pagar`;
-4. pagar un monto bajo real;
-5. verificar webhook, estado y panel de administración;
-6. recién entonces publicar el botón.
+2. si se valida un cambio riesgoso, ocultar el botón del menú, pie y sitemap;
+3. entrar a `https://cgpagrahambell.cl/pagar` (directo o desde el menú);
+4. pagar un monto real;
+5. verificar webhook, estado y panel de administración.
 
-El endpoint y la página existen durante la prueba; lo único oculto es el enlace
-público. Esto permite validar exactamente el mismo código que verá el apoderado.
+La página es la misma que verá el apoderado. El interruptor de publicación solo
+controla si el enlace aparece en el menú, el pie y el sitemap.
 
 ---
 
@@ -56,28 +59,27 @@ público. Esto permite validar exactamente el mismo código que verá el apodera
 
 > **Límite temporal de la cuenta.** Khipu puede limitar el monto de las
 > transacciones (por ejemplo, `$5.000`) hasta completar la verificación legal.
-> Si el límite es por transacción, prueba con un monto inferior; si es acumulado
-> y ya se agotó, hay que esperar la verificación. **No publiques el botón**
-> hasta que el límite se retire: el formulario sugiere `$10.000` para la cuota y
-> un apoderado recibiría el mismo error. Los errores reales quedan registrados
-> en `/admin/pagos` → *Errores de pasarelas*.
+> Si el límite se agotara de nuevo, oculta el botón temporalmente
+> (`PAGOS_HABILITADOS = false`) y espera la verificación: el formulario sugiere
+> `$10.000` por familia y un apoderado recibiría un error. Los errores reales
+> quedan registrados en `/admin/pagos` → *Errores de pasarelas*.
 
 ---
 
-## 3. Despliegue con el botón oculto
+## 3. Despliegue y estado del botón
 
 El interruptor está en
 [`apps/client/src/content/public-routes.ts`](../apps/client/src/content/public-routes.ts):
 
 ```ts
-export const PAGOS_HABILITADOS = false;
+export const PAGOS_HABILITADOS = true;
 ```
 
-Con `false`, `/pagar` se sigue prerenderizando y se puede abrir directo, pero:
+Con `true` (valor actual), `/pagar` aparece en el menú de escritorio, el menú
+móvil, el pie y el `sitemap.xml`.
 
-- no aparece en el menú de escritorio;
-- no aparece en el menú móvil ni en el pie;
-- no se publica en `sitemap.xml`.
+Con `false`, modo de emergencia, `/pagar` se sigue prerenderizando y se puede
+abrir directo, pero no se enlaza ni se publica en el sitemap.
 
 Pasos:
 
@@ -132,7 +134,7 @@ en `southamerica-west1`.
 4. Usar un monto bajo (por ejemplo `$100`), o el monto sugerido si se quiere
    validar el importe real. Si la cuenta tiene un límite temporal, usa un monto
    permitido y regístralo como pago parcial de la cuota.
-5. Opcional: indicar estudiante/curso.
+5. Opcional: indicar familia o estudiante.
 6. Pulsar **Pagar con Khipu** y pagar en el portal.
 
 Resultado esperado:
@@ -226,30 +228,27 @@ En la consola de Firebase → Firestore → colección `pagos`, abrir el documen
 ### Panel de administración
 
 Entrar como ADMIN a `https://cgpagrahambell.cl/admin/pagos`. La tabla muestra
-fecha, tipo, monto, estado, pagador, estudiante/curso, banco y referencia.
+fecha, tipo, monto, estado, pagador, familia o estudiante, banco y referencia.
 
 ---
 
-## 7. Publicación del botón
+## 7. Estado del botón
 
-Cuando todos los casos anteriores pasen:
+El botón está publicado con `PAGOS_HABILITADOS = true` desde `v3.5.0`.
 
-1. Cambiar en
-   [`public-routes.ts`](../apps/client/src/content/public-routes.ts):
-   ```ts
-   export const PAGOS_HABILITADOS = true;
-   ```
+Para ocultarlo temporalmente:
+
+1. Cambiar a `false` en
+   [`public-routes.ts`](../apps/client/src/content/public-routes.ts).
 2. Ejecutar tests y build:
    ```bash
    pnpm --filter @cgpa/client test
    pnpm --filter @cgpa/client build
    ```
-3. PR + merge + nuevo tag (por ejemplo `v3.3.1`).
-4. Verificar:
-   - el menú de escritorio, el móvil y el pie muestran **Pagar / Donar**;
-   - `curl -s https://cgpagrahambell.cl/sitemap.xml | grep '/pagar'` devuelve la
-     URL;
-   - `/pagar` sigue completando un cobro.
+3. PR + merge + nuevo tag.
+4. Verificar que el menú, el pie y el sitemap ya no lo enlazan.
+
+Para volver a publicarlo, repetir el proceso con `true`.
 
 ---
 

@@ -84,7 +84,7 @@ describe('public route catalogue', () => {
     );
   });
 
-  it('should keep the payment page in the catalogue while it is hidden', () => {
+  it('should keep the payment page in the catalogue and publish it when enabled', () => {
     const pagar = PUBLIC_ROUTES.find((route) => route.path === '/pagar');
 
     expect(pagar).toBeDefined();

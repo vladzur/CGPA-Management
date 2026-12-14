@@ -87,7 +87,8 @@ export function validatePagoForm(form: PagoForm): PagoFormErrors {
     form.tipoAporte === 'CUOTA_ANUAL' &&
     form.estudiante.trim().length > 120
   ) {
-    errors.estudiante = 'El estudiante o curso es demasiado largo.';
+    errors.estudiante =
+      'El dato de familia o estudiante es demasiado largo.';
   }
 
   const montoNormalizado = form.monto.trim();

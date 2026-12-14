@@ -209,7 +209,7 @@ onMounted(() => {
             <th>Monto</th>
             <th>Estado</th>
             <th>Pagador</th>
-            <th>Estudiante / curso</th>
+            <th>Familia / estudiante</th>
             <th>Banco</th>
             <th>Referencia</th>
           </tr>

@@ -65,7 +65,7 @@ las páginas de confirmación/cancelación ni el modelo de datos.
 |---|---|
 | `pagos.controller.ts` | Rutas HTTP públicas y de administración. |
 | `pagos.service.ts` | Orquestador: crea cobros, registra errores de pasarela, aplica notificaciones, reconcilia y lista. |
-| `dto/create-pago.dto.ts` | Validación Zod del formulario (tipo de aporte, monto, nombre, correo y estudiante opcional). |
+| `dto/create-pago.dto.ts` | Validación Zod del formulario (tipo de aporte, monto, nombre, correo y familia/estudiante opcional). |
 | `pasarelas/pasarela-pago.interface.ts` | Contrato `PasarelaPago`, error normalizado `ErrorPasarela` y token `PASARELAS_PAGO`. |
 | `pasarelas/pasarelas.service.ts` | Registro: resuelve una pasarela por identificador. |
 | `pasarelas/khipu/khipu-pasarela.ts` | Implementación Khipu. |
@@ -117,7 +117,7 @@ Colección de Firestore **`pagos`**, documento con id = `transaction_id`.
 | `pagador_email` / `pagador_nombre` | string | Datos del pagador (no se exponen en la consulta pública). |
 | `tipo_aporte` | `'CUOTA_ANUAL' \| 'DONACION'`? | Tipo de aporte elegido. Opcional por compatibilidad con documentos antiguos. |
 | `periodo` | int? | Año de la cuota anual (solo cuando `tipo_aporte = CUOTA_ANUAL`). |
-| `estudiante` | string? | Estudiante o curso informado por el apoderado (solo cuota anual). **No se expone en la consulta pública.** |
+| `estudiante` | string? | Familia o estudiante informado por el apoderado (solo cuota anual). **No se expone en la consulta pública.** |
 | `estado` | `EstadoPago` | Estado normalizado. |
 | `estado_detalle` | string? | Detalle informado por el proveedor. |
 | `banco` | string? | Banco de origen, si el proveedor lo informa. |
@@ -223,9 +223,9 @@ retorno propio puede construir la redirección sin confiar en el cuerpo de la pe
 
 1. El pagador elige **Cuota anual 2027** o **Donación voluntaria** en `/pagar`. La cuota se
    sugiere con un monto editable; la donación es de monto libre. En la cuota puede indicar
-   estudiante/curso.
+   familia o estudiante.
 2. El cliente llama `POST /api/pagos/khipu` con `tipo_aporte`, `monto`, datos del pagador y
-   `estudiante` opcional. El backend deriva el asunto (`CGPA - Cuota anual 2027` o
+   el campo `estudiante` (familia o estudiante) opcional. El backend deriva el asunto (`CGPA - Cuota anual 2027` o
    `CGPA - Donación voluntaria`); el pagador no puede cambiarlo.
 3. El orquestador genera `transaction_id`, `return_url`, `cancel_url`, `notify_url` y `expires_date`;
    la pasarela crea el cobro y devuelve `payment_url`.
@@ -268,13 +268,13 @@ Pruebas funcionales:
 - [prueba-funcional-khipu-sandbox.md](prueba-funcional-khipu-sandbox.md) — alternativa local con
   túnel y credenciales de integración.
 
-### Publicación controlada del botón
+### Publicación del botón
 
 `apps/client/src/content/public-routes.ts` expone `PAGOS_HABILITADOS`:
 
-- `false`: `/pagar` se sigue prerenderizando y se puede abrir directo para QA, pero no aparece en
-  el menú, el pie ni el sitemap.
-- `true`: el enlace se publica en los tres lugares. Requiere un nuevo release.
+- `true` (valor actual): el enlace se publica en el menú, el pie y el sitemap.
+- `false`: modo de emergencia; `/pagar` se sigue prerenderizando y se puede abrir directo, pero no
+  aparece en el menú, el pie ni el sitemap. Requiere un nuevo release.
 
 El catálogo `PUBLIC_ROUTES` conserva la ruta para los metadatos y el prerender;
 `PUBLIC_NAV_ROUTES` es la lista que alimenta el menú, el pie y el sitemap.
@@ -291,7 +291,7 @@ El catálogo `PUBLIC_ROUTES` conserva la ruta para los metadatos y el prerender;
    generan escrituras.
 4. **Coherencia**: se descarta la notificación si el proveedor no coincide con el del cobro o si el
    monto/moneda no coinciden.
-5. **Datos personales**: la consulta pública omite correo, nombre, estudiante/curso y
+5. **Datos personales**: la consulta pública omite correo, nombre, familia o estudiante y
    `token_notificacion`. El panel `/admin/pagos` los muestra solo a un ADMIN activo, autenticado
    contra la API.
 6. **Firestore**: las reglas bloquean cualquier lectura/escritura directa a `pagos` y a
