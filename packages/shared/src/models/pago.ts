@@ -65,7 +65,7 @@ export const PagoSchema = z.object({
   tipo_aporte: TipoAporteSchema.optional(),
   /** Período de la cuota anual (por ejemplo 2027). */
   periodo: z.number().int().positive().optional(),
-  /** Estudiante o curso informado por el apoderado en la cuota anual. */
+  /** Familia o estudiante informado por el apoderado en la cuota anual. */
   estudiante: z.string().optional(),
   estado: EstadoPagoSchema,
   estado_detalle: z.string().optional(),
@@ -148,8 +148,8 @@ export const PAGO_MONTO_MAXIMO = 10_000_000;
 /**
  * Período y monto sugerido de la cuota anual vigente.
  *
- * El monto es solo una sugerencia: el apoderado puede ajustarlo (por ejemplo,
- * para pagar la cuota de más de un estudiante). Actualizar cada año.
+ * El monto es solo una sugerencia: el apoderado puede ajustarlo si corresponde
+ * a un pago parcial u otra situación. Actualizar cada año.
  */
 export const CUOTA_ANUAL_PERIODO = 2027;
 export const CUOTA_ANUAL_MONTO_SUGERIDO = 10_000;

@@ -35,11 +35,11 @@ export interface PublicRoute {
 /**
  * Interruptor de publicación del botón de pago.
  *
- * Mientras sea `false`, `/pagar` sigue existiendo para la prueba funcional en
- * producción, pero no se enlaza desde el sitio ni se publica en el sitemap.
- * Al terminar la validación, cambiar a `true` y hacer un release.
+ * Está en `true` desde el inicio del período de cuotas anuales. Si se necesita
+ * ocultarlo temporalmente, cambiar a `false` y hacer un release: la página
+ * seguirá existiendo, pero no se enlazará ni se publicará en el sitemap.
  */
-export const PAGOS_HABILITADOS = false;
+export const PAGOS_HABILITADOS = true;
 
 export const PUBLIC_ROUTES = [
   {
@@ -93,7 +93,7 @@ export const PUBLIC_ROUTES = [
     navLabel: 'Pagar / Donar',
     title: 'Pagar cuota o donar — CGPA Graham Bell',
     description:
-      'Paga la cuota anual 2027 o realiza una donación voluntaria al Centro General de Padres y Apoderados del Liceo Alexander Graham Bell mediante transferencia bancaria simplificada.',
+      'Paga la cuota anual 2027 por familia o realiza una donación voluntaria al Centro General de Padres y Apoderados del Liceo Alexander Graham Bell mediante transferencia bancaria simplificada.',
     sitemapPriority: '0.9',
     sitemapChangefreq: 'monthly',
     oculta: !PAGOS_HABILITADOS,

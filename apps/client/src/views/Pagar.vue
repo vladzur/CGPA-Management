@@ -101,7 +101,8 @@ const handleSubmit = async (): Promise<void> => {
       <div class="container mx-auto px-4 md:px-8 py-12 md:py-16">
         <h1 class="text-3xl md:text-4xl font-bold">Pagar cuota o donar</h1>
         <p class="mt-3 max-w-3xl opacity-95">
-          Paga la cuota anual {{ CUOTA_ANUAL_PERIODO }} o realiza una donación
+          Paga la cuota anual {{ CUOTA_ANUAL_PERIODO }} de
+          {{ montoCuotaSugerido }} por familia o realiza una donación
           voluntaria al Centro General de Padres y Apoderados. Serás redirigido
           al portal seguro de {{ proveedor }} para completar el pago.
         </p>
@@ -135,7 +136,7 @@ const handleSubmit = async (): Promise<void> => {
 
             <dl class="mt-2 space-y-3 text-sm">
               <div>
-                <dt class="text-base-content/60">Cuota anual sugerida</dt>
+                <dt class="text-base-content/60">Cuota anual por familia</dt>
                 <dd class="font-medium">{{ montoCuotaSugerido }}</dd>
               </div>
               <div>
@@ -281,8 +282,9 @@ const handleSubmit = async (): Promise<void> => {
                     v-else-if="form.tipoAporte === 'CUOTA_ANUAL'"
                     class="text-xs text-base-content/60 mt-1"
                   >
-                    Sugerido: {{ montoCuotaSugerido }}. Puedes ajustarlo si
-                    pagas por más de un estudiante.
+                    La cuota es de {{ montoCuotaSugerido }} por familia, no por
+                    estudiante. Puedes ajustar el monto si corresponde a un
+                    pago parcial.
                   </p>
                   <p v-else class="text-xs text-base-content/60 mt-1">
                     Monto libre desde {{ montoMinimo }}.
@@ -292,7 +294,7 @@ const handleSubmit = async (): Promise<void> => {
                 <div v-if="form.tipoAporte === 'CUOTA_ANUAL'" class="form-control">
                   <label class="label" for="pago-estudiante">
                     <span class="label-text">
-                      Estudiante o curso (opcional)
+                      Familia o estudiante (opcional)
                     </span>
                   </label>
                   <input
@@ -302,14 +304,14 @@ const handleSubmit = async (): Promise<void> => {
                     class="input input-bordered w-full"
                     :class="{ 'input-error': errors.estudiante }"
                     maxlength="120"
-                    placeholder="Ej: 3° Básico A — Martina Pérez"
+                    placeholder="Ej: Familia Pérez — 3° Básico A"
                     autocomplete="off"
                   />
                   <p v-if="errors.estudiante" class="text-error text-xs mt-1">
                     {{ errors.estudiante }}
                   </p>
                   <p v-else class="text-xs text-base-content/60 mt-1">
-                    Ayuda a la directiva a conciliar la cuota.
+                    Ayuda a la directiva a identificar a la familia.
                   </p>
                 </div>
               </div>

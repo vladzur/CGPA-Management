@@ -47,7 +47,7 @@ oficial** del Centro General de Padres y Apoderados del Liceo Alexander Graham B
 | `/proyectos` | Proyectos financiados con su ejecución presupuestaria. |
 | `/transparencia` | Saldo del fondo general y detalle de movimientos con respaldo e integridad verificable. |
 | `/comunicados` | Comunicados oficiales de la directiva. |
-| `/pagar` | Botón de pago Khipu para pagar la cuota anual 2027 o realizar una donación voluntaria mediante transferencia bancaria. Oculto del menú/sitemap hasta completar la validación en producción. |
+| `/pagar` | Botón de pago Khipu para pagar la cuota anual 2027 por familia o realizar una donación voluntaria mediante transferencia bancaria. |
 | `/contacto` | Datos de la organización y formulario que persiste el mensaje en la bandeja de la directiva. |
 
 Las rutas internas (`/login`, `/registro-interno-agb`, `/validar/:uuid`, `/admin/**`) y los
@@ -96,8 +96,8 @@ las reglas de `firebase.json` ignoran los nombres que empiezan por punto.
 La página `/pagar` permite pagar la **cuota anual 2027** o realizar una **donación voluntaria**
 mediante **transferencia bancaria simplificada**. La implementación actual usa **Khipu (API v3)**.
 
-- **Cuota anual:** monto sugerido de `$10.000`, editable por el pagador (por ejemplo, para pagar la
-  cuota de más de un estudiante). Puede indicar estudiante/curso de forma opcional.
+- **Cuota anual:** `$10.000` por familia, no por estudiante. El monto viene sugerido y se puede
+  ajustar para un pago parcial. Puede indicar familia o estudiante de forma opcional.
 - **Donación voluntaria:** cualquier persona puede aportar un monto libre.
 
 > **Documentación técnica completa:** [docs/integracion-pasarelas-pago.md](docs/integracion-pasarelas-pago.md)
@@ -110,7 +110,7 @@ mediante **transferencia bancaria simplificada**. La implementación actual usa 
 ### Flujo
 
 1. El pagador elige **cuota anual** o **donación**, completa nombre, correo, monto y, si es cuota,
-   estudiante/curso opcional en `/pagar`.
+   familia o estudiante opcional en `/pagar`.
 2. `POST /api/pagos/:proveedor` valida el payload, deriva el asunto en el servidor (el pagador no
    puede cambiarlo), genera el `transaction_id` interno y crea el cobro en la pasarela. El backend
    devuelve `payment_url` y el frontend redirige al portal de pago.
@@ -155,7 +155,7 @@ registro guarda `tipo_aporte` (`CUOTA_ANUAL`/`DONACION`), `periodo` (año de la 
 Khipu).
 
 La directiva revisa los cobros en **`/admin/pagos`**: fecha, tipo, monto, estado, pagador,
-estudiante/curso, banco y referencia. La misma vista incluye los errores reales de las pasarelas.
+familia o estudiante, banco y referencia. La misma vista incluye los errores reales de las pasarelas.
 
 > El pago confirmado **no** crea automáticamente una transacción de ingreso: la directiva decide
 > cuándo conciliarlo en la contabilidad del CGPA con su respaldo correspondiente.
@@ -203,23 +203,23 @@ Variables del cliente (`apps/client`):
 - Un pago `PAGADO` nunca retrocede por una notificación duplicada o fuera de orden.
 - Una notificación de una pasarela distinta a la del cobro se descarta.
 - Las reglas de Firestore bloquean toda lectura/escritura directa a `pagos` y a `pagos_errores`.
-- La consulta pública omite correo, nombre, estudiante/curso y `token_notificacion`; esos datos
+- La consulta pública omite correo, nombre, familia o estudiante y `token_notificacion`; esos datos
   solo se ven en `/admin/pagos` con un ADMIN activo.
 - Los errores de comunicación con la pasarela se registran en `pagos_errores` y se consultan solo
   desde `/admin/pagos` con un ADMIN activo.
 
-### Publicación controlada del botón
+### Publicación del botón
 
-Mientras se completa la validación en producción, el botón queda oculto. El interruptor está en
+El botón está publicado desde el inicio del período de cuotas. El interruptor está en
 [`apps/client/src/content/public-routes.ts`](apps/client/src/content/public-routes.ts):
 
 ```ts
-export const PAGOS_HABILITADOS = false;
+export const PAGOS_HABILITADOS = true;
 ```
 
-Con `false`, `/pagar` se sigue prerenderizando y se puede abrir directo para QA, pero no aparece
-en el menú, el pie ni el `sitemap.xml`. Para publicarlo, cambiar a `true` y hacer un nuevo release.
-El procedimiento completo está en
+Si se necesita ocultarlo temporalmente, cambiar a `false` y hacer un nuevo release: `/pagar` se
+sigue prerenderizando y se puede abrir directo, pero no aparece en el menú, el pie ni el
+`sitemap.xml`. El procedimiento completo está en
 [docs/prueba-funcional-khipu-produccion.md](docs/prueba-funcional-khipu-produccion.md).
 
 ---
