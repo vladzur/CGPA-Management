@@ -72,6 +72,8 @@ export const PagoSchema = z.object({
   banco: z.string().optional(),
   /** URL del portal de pago a la que se redirige al apoderado. */
   url_pago: z.string().optional(),
+  /** URL del comprobante oficial emitido por la pasarela. */
+  recibo_url: z.string().optional(),
   pagado_en: TimestampSchema.nullable().optional(),
   creado_en: TimestampSchema,
   actualizado_en: TimestampSchema,

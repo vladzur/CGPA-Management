@@ -147,6 +147,9 @@ export class KhipuPasarela implements PasarelaPago {
     if (detalle.payment_id) verificado.referenciaExterna = detalle.payment_id;
     if (detalle.bank) verificado.banco = detalle.bank;
 
+    const reciboUrl = this.normalizarReciboUrl(detalle.receipt_url);
+    if (reciboUrl) verificado.reciboUrl = reciboUrl;
+
     const conciliadoEn = detalle.conciliation_date
       ? new Date(detalle.conciliation_date)
       : null;
@@ -313,5 +316,32 @@ export class KhipuPasarela implements PasarelaPago {
 
   private recortar(texto: string, maximo: number): string {
     return texto.replace(/\s+/g, ' ').trim().slice(0, maximo);
+  }
+
+  /**
+   * Acepta solo URL absolutas HTTPS para el comprobante del proveedor.
+   *
+   * Si el valor no es utilizable se ignora sin registrar la URL completa.
+   */
+  private normalizarReciboUrl(valor?: string): string | undefined {
+    if (!valor || !valor.trim()) return undefined;
+
+    try {
+      const url = new URL(valor.trim());
+
+      if (url.protocol !== 'https:') {
+        this.logger.warn(
+          'Khipu informó una URL de comprobante con protocolo no permitido; se ignora.',
+        );
+        return undefined;
+      }
+
+      return url.toString();
+    } catch {
+      this.logger.warn(
+        'Khipu informó una URL de comprobante inválida; se ignora.',
+      );
+      return undefined;
+    }
   }
 }

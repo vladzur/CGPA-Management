@@ -54,7 +54,8 @@ const MOCK_PAGO = {
   moneda: 'CLP',
   monto: 10000,
   tipo_aporte: 'CUOTA_ANUAL',
-  estado: 'PENDIENTE',
+  estado: 'PAGADO',
+  recibo_url: 'https://khipu.test/receipt/abc123',
   creado_en: new Date(),
   actualizado_en: new Date(),
 };
@@ -285,7 +286,10 @@ describe('PagosController (e2e)', () => {
         .get('/pagos/CGPA-PAY-2026-ABC123')
         .expect(200);
 
-      expect(body).toMatchObject({ transaction_id: 'CGPA-PAY-2026-ABC123' });
+      expect(body).toMatchObject({
+        transaction_id: 'CGPA-PAY-2026-ABC123',
+        recibo_url: 'https://khipu.test/receipt/abc123',
+      });
       expect(mockPagosService.consultarPago).toHaveBeenCalledWith(
         'CGPA-PAY-2026-ABC123',
       );

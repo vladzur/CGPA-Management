@@ -65,6 +65,7 @@ export type PagoPublico = Pick<
   | 'estado'
   | 'estado_detalle'
   | 'banco'
+  | 'recibo_url'
   | 'pagado_en'
   | 'creado_en'
   | 'actualizado_en'
@@ -256,9 +257,9 @@ export class PagosService {
   }
 
   /**
-   * Devuelve el estado de un cobro. Si sigue pendiente y la pasarela ya
-   * entregó una referencia verificable, reconcilia el estado para no depender
-   * de que el webhook haya llegado antes que el apoderado vuelva al sitio.
+   * Devuelve el estado de un cobro. Si sigue pendiente, o si está pagado pero
+   * todavía no tiene un comprobante válido, reconcilia contra la pasarela para
+   * no depender de que el webhook haya llegado antes que el pagador vuelva.
    */
   async consultarPago(transactionId: string): Promise<PagoPublico> {
     const pagoRef = this.db.collection(this.coleccionPagos).doc(transactionId);
@@ -273,8 +274,12 @@ export class PagosService {
     // referencia externa al crear el cobro.
     const referenciaVerificacion =
       pago.referencia_externa ?? pago.token_notificacion;
-
-    if (pago.estado === 'PENDIENTE' && referenciaVerificacion) {
+    const tieneReciboValido = Boolean(this.urlReciboValida(pago.recibo_url));
+    if (
+      referenciaVerificacion &&
+      (pago.estado === 'PENDIENTE' ||
+        (pago.estado === 'PAGADO' && !tieneReciboValido))
+    ) {
       try {
         const pasarela = this.pasarelas.obtener(pago.proveedor);
         const verificado = await pasarela.verificarPago(referenciaVerificacion);
@@ -397,7 +402,19 @@ export class PagosService {
         };
       }
 
-      if (!this.debeActualizar(actual.estado, verificado.estado)) {
+      const estadoCambia = this.debeActualizar(
+        actual.estado,
+        verificado.estado,
+      );
+      const reciboNuevo =
+        verificado.estado === 'PAGADO'
+          ? this.urlReciboValida(verificado.reciboUrl)
+          : undefined;
+      const reciboCambia = Boolean(
+        reciboNuevo && reciboNuevo !== actual.recibo_url,
+      );
+
+      if (!estadoCambia && !reciboCambia) {
         return {
           actualizado: false,
           estado: actual.estado,
@@ -405,34 +422,44 @@ export class PagosService {
         };
       }
 
+      const ahora = firestoreNow();
       const cambios: Record<string, unknown> = {
-        estado: verificado.estado,
-        token_notificacion:
-          tokenNotificacion ?? actual.token_notificacion ?? null,
-        estado_detalle: verificado.estadoDetalle ?? null,
-        pagado_en:
-          verificado.estado === 'PAGADO'
-            ? (actual.pagado_en ?? verificado.pagadoEn ?? firestoreNow())
-            : (actual.pagado_en ?? null),
-        actualizado_en: firestoreNow(),
+        actualizado_en: ahora,
       };
 
-      if (verificado.referenciaExterna) {
-        cambios.referencia_externa = verificado.referenciaExterna;
+      if (estadoCambia) {
+        cambios.estado = verificado.estado;
+        cambios.token_notificacion =
+          tokenNotificacion ?? actual.token_notificacion ?? null;
+        cambios.estado_detalle = verificado.estadoDetalle ?? null;
+        cambios.pagado_en =
+          verificado.estado === 'PAGADO'
+            ? (actual.pagado_en ?? verificado.pagadoEn ?? ahora)
+            : (actual.pagado_en ?? null);
+
+        if (verificado.referenciaExterna) {
+          cambios.referencia_externa = verificado.referenciaExterna;
+        }
+        if (verificado.banco) {
+          cambios.banco = verificado.banco;
+        }
       }
-      if (verificado.banco) {
-        cambios.banco = verificado.banco;
+
+      if (reciboCambia) {
+        cambios.recibo_url = reciboNuevo;
       }
 
       t.update(pagoRef, cambios);
 
       this.logger.log(
-        `Cobro ${verificado.transactionId} actualizado: ${actual.estado} → ${verificado.estado}`,
+        estadoCambia
+          ? `Cobro ${verificado.transactionId} actualizado: ${actual.estado} → ${verificado.estado}`
+          : `Cobro ${verificado.transactionId} comprobante actualizado`,
       );
 
       return {
         actualizado: true,
-        estado: verificado.estado,
+        estado: estadoCambia ? verificado.estado : actual.estado,
         transactionId: verificado.transactionId,
       };
     });
@@ -587,7 +614,24 @@ export class PagosService {
     return expiracion.toISOString().replace(/\.\d{3}Z$/, 'Z');
   }
 
+  private urlReciboValida(valor?: string): string | undefined {
+    if (!valor || !valor.trim()) return undefined;
+
+    try {
+      const url = new URL(valor.trim());
+
+      return url.protocol === 'https:' ? url.toString() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private aPagoPublico(pago: Pago): PagoPublico {
+    const reciboUrl =
+      pago.estado === 'PAGADO'
+        ? this.urlReciboValida(pago.recibo_url)
+        : undefined;
+
     return {
       transaction_id: pago.transaction_id,
       proveedor: pago.proveedor,
@@ -598,6 +642,7 @@ export class PagosService {
       estado: pago.estado,
       estado_detalle: pago.estado_detalle,
       banco: pago.banco,
+      ...(reciboUrl ? { recibo_url: reciboUrl } : {}),
       pagado_en: pago.pagado_en,
       creado_en: pago.creado_en,
       actualizado_en: pago.actualizado_en,
