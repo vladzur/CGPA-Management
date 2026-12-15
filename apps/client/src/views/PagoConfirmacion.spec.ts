@@ -83,6 +83,50 @@ describe('PagoConfirmacion', () => {
     expect(wrapper.text()).toContain('CGPA-PAY-2026-ABC123');
   });
 
+  it('should show the receipt link for a paid payment', async () => {
+    mockGet.mockResolvedValue({
+      data: makePago({
+        estado: 'PAGADO',
+        recibo_url: 'https://khipu.test/receipt/abc123',
+      }),
+    });
+
+    const wrapper = mount(PagoConfirmacion);
+    await flushPromises();
+
+    const link = wrapper.find('a[href="https://khipu.test/receipt/abc123"]');
+    expect(link.exists()).toBe(true);
+    expect(link.text()).toContain('Descargar comprobante');
+    expect(link.attributes('target')).toBe('_blank');
+    expect(link.attributes('rel')).toContain('noopener');
+  });
+
+  it('should show a fallback when the paid payment has no receipt', async () => {
+    mockGet.mockResolvedValue({
+      data: makePago({ estado: 'PAGADO' }),
+    });
+
+    const wrapper = mount(PagoConfirmacion);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('El comprobante aún no está disponible');
+    expect(wrapper.find('a[target="_blank"]').exists()).toBe(false);
+  });
+
+  it('should not show a receipt link for a pending payment', async () => {
+    mockGet.mockResolvedValue({
+      data: makePago({
+        estado: 'PENDIENTE',
+        recibo_url: 'https://khipu.test/receipt/abc123',
+      }),
+    });
+
+    const wrapper = mount(PagoConfirmacion);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('Descargar comprobante');
+  });
+
   it('should show the type of contribution', async () => {
     mockGet.mockResolvedValue({
       data: makePago({ estado: 'PAGADO', tipo_aporte: 'DONACION' }),

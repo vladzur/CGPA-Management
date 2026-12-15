@@ -32,6 +32,7 @@ interface PagoPublico {
   estado: EstadoPago;
   estado_detalle?: string | null;
   banco?: string | null;
+  recibo_url?: string | null;
   pagado_en?: unknown;
   creado_en?: unknown;
   actualizado_en?: unknown;
@@ -129,6 +130,14 @@ const tipoAporteLabel = computed(() =>
     : '',
 );
 
+const comprobanteUrl = computed(() => {
+  if (pago.value?.estado !== 'PAGADO') return null;
+
+  const url = pago.value.recibo_url;
+
+  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
+});
+
 const badgeClass = computed(() => {
   switch (pago.value?.estado) {
     case 'PAGADO':
@@ -214,9 +223,28 @@ onUnmounted(detener);
           <output v-if="pago.estado === 'PAGADO'" class="alert alert-success">
             <span>
               ¡Pago confirmado! La directiva conciliará este aporte con la
-              contabilidad del CGPA. Conserva el comprobante que envía la pasarela.
+              contabilidad del CGPA.
             </span>
           </output>
+
+          <div
+            v-if="pago.estado === 'PAGADO'"
+            class="flex flex-wrap items-center gap-3"
+          >
+            <a
+              v-if="comprobanteUrl"
+              :href="comprobanteUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary btn-sm"
+            >
+              Descargar comprobante
+            </a>
+            <p v-else class="text-xs text-base-content/70">
+              El comprobante aún no está disponible. Pulsa «Actualizar estado»
+              para volver a consultarlo o contacta a la directiva.
+            </p>
+          </div>
 
           <div v-else-if="pago.estado === 'PENDIENTE'" class="alert alert-info">
             <span
