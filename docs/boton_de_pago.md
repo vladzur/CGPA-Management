@@ -191,6 +191,11 @@ Khipu **no** informa `cancelled` ni `failed` como estado del pago: un cobro que
 el apoderado abandona permanece `pending` hasta su `expires_date`. Los detalles
 de rechazo llegan en `status_detail` (`rejected-by-payer`, `marked-as-abuse`).
 
+El backend persiste `receipt_url` como `recibo_url` y lo muestra en la página de
+confirmación solo cuando el pago está `PAGADO`. Si la respuesta no trae un
+comprobante válido, el pago sigue confirmado y la página indica actualizar el
+estado o contactar a la directiva.
+
 ---
 
 ## 4. Estructura de Persistencia Recomendada (BD Backend)

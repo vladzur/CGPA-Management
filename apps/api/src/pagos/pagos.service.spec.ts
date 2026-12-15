@@ -581,6 +581,145 @@ describe('PagosService', () => {
       expect(cambios.pagado_en).toBe(pagadoEn);
     });
 
+    it('should persist the receipt when confirming a payment', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(TRANSACTION_ID, makePago()),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({
+          reciboUrl: 'https://khipu.test/receipt/abc123xyz456',
+        }),
+      );
+
+      await service.procesarNotificacion('khipu', {});
+
+      const [, cambios] = transaction.update.mock.calls[0];
+      expect(cambios).toMatchObject({
+        estado: 'PAGADO',
+        recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+      });
+    });
+
+    it('should backfill the receipt on an already paid payment', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({ estado: 'PAGADO', pagado_en: new Date() }),
+        ),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({
+          reciboUrl: 'https://khipu.test/receipt/abc123xyz456',
+        }),
+      );
+
+      const resultado = await service.procesarNotificacion('khipu', {});
+
+      expect(resultado).toEqual({
+        actualizado: true,
+        estado: 'PAGADO',
+        transactionId: TRANSACTION_ID,
+      });
+      const [, cambios] = transaction.update.mock.calls[0];
+      expect(cambios).toEqual({
+        actualizado_en: expect.any(Date),
+        recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+      });
+    });
+
+    it('should not rewrite an unchanged receipt on a paid payment', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({
+            estado: 'PAGADO',
+            recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+          }),
+        ),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({
+          reciboUrl: 'https://khipu.test/receipt/abc123xyz456',
+        }),
+      );
+
+      const resultado = await service.procesarNotificacion('khipu', {});
+
+      expect(resultado).toEqual({
+        actualizado: false,
+        estado: 'PAGADO',
+        transactionId: TRANSACTION_ID,
+      });
+      expect(transaction.update).not.toHaveBeenCalled();
+    });
+
+    it('should keep a stored receipt when the gateway omits it', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({
+            estado: 'PAGADO',
+            recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+          }),
+        ),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(makeVerificado());
+
+      const resultado = await service.procesarNotificacion('khipu', {});
+
+      expect(resultado.actualizado).toBe(false);
+      expect(transaction.update).not.toHaveBeenCalled();
+    });
+
+    it('should update the receipt when it changes on a paid payment', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({
+            estado: 'PAGADO',
+            recibo_url: 'https://khipu.test/receipt/old',
+          }),
+        ),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({
+          reciboUrl: 'https://khipu.test/receipt/new',
+        }),
+      );
+
+      await service.procesarNotificacion('khipu', {});
+
+      const [, cambios] = transaction.update.mock.calls[0];
+      expect(cambios.recibo_url).toBe('https://khipu.test/receipt/new');
+      expect(cambios).not.toHaveProperty('estado');
+    });
+
+    it('should ignore an invalid receipt url from the gateway', async () => {
+      setupDocRef();
+      const transaction = setupTransaction(
+        createMockDocSnapshot(TRANSACTION_ID, makePago()),
+      );
+      pasarela.extraerReferenciaNotificacion.mockReturnValue('token');
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({ reciboUrl: 'http://khipu.test/receipt/abc' }),
+      );
+
+      await service.procesarNotificacion('khipu', {});
+
+      const [, cambios] = transaction.update.mock.calls[0];
+      expect(cambios).not.toHaveProperty('recibo_url');
+    });
+
     it('should ignore a notification whose amount does not match', async () => {
       setupDocRef();
       const transaction = setupTransaction(
@@ -745,7 +884,10 @@ describe('PagosService', () => {
       docRef.get.mockResolvedValue(
         createMockDocSnapshot(
           TRANSACTION_ID,
-          makePago({ token_notificacion: 'token-seguro' }),
+          makePago({
+            token_notificacion: 'token-seguro',
+            recibo_url: 'https://khipu.test/receipt/pending',
+          }),
         ),
       );
 
@@ -753,6 +895,7 @@ describe('PagosService', () => {
 
       expect(pago).not.toHaveProperty('token_notificacion');
       expect(pago).not.toHaveProperty('pagador_email');
+      expect(pago).not.toHaveProperty('recibo_url');
       expect(pago).toMatchObject({
         transaction_id: TRANSACTION_ID,
         proveedor: 'khipu',
@@ -789,6 +932,82 @@ describe('PagosService', () => {
         'abc123xyz456',
       );
       expect(pago.estado).toBe('PAGADO');
+    });
+
+    it('should backfill the receipt on a paid payment without one', async () => {
+      const { docRef } = setupDocRef();
+      docRef.get
+        .mockResolvedValueOnce(
+          createMockDocSnapshot(
+            TRANSACTION_ID,
+            makePago({ estado: 'PAGADO', pagado_en: new Date() }),
+          ),
+        )
+        .mockResolvedValueOnce(
+          createMockDocSnapshot(
+            TRANSACTION_ID,
+            makePago({
+              estado: 'PAGADO',
+              pagado_en: new Date(),
+              recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+            }),
+          ),
+        );
+      pasarela.verificarPago.mockResolvedValue(
+        makeVerificado({
+          reciboUrl: 'https://khipu.test/receipt/abc123xyz456',
+        }),
+      );
+
+      const pago = await service.consultarPago(TRANSACTION_ID);
+
+      expect(pasarela.verificarPago).toHaveBeenCalledWith('abc123xyz456');
+      expect(pago).toMatchObject({
+        estado: 'PAGADO',
+        recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+      });
+    });
+
+    it('should not query the gateway when a paid payment already has a receipt', async () => {
+      const { docRef } = setupDocRef();
+      docRef.get.mockResolvedValue(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({
+            estado: 'PAGADO',
+            recibo_url: 'https://khipu.test/receipt/abc123xyz456',
+          }),
+        ),
+      );
+
+      const pago = await service.consultarPago(TRANSACTION_ID);
+
+      expect(pasarela.verificarPago).not.toHaveBeenCalled();
+      expect(pago.recibo_url).toBe('https://khipu.test/receipt/abc123xyz456');
+    });
+
+    it('should keep a paid payment when the receipt backfill fails', async () => {
+      const { docRef, errorRef } = setupDocRef();
+      docRef.get.mockResolvedValue(
+        createMockDocSnapshot(
+          TRANSACTION_ID,
+          makePago({ estado: 'PAGADO', pagado_en: new Date() }),
+        ),
+      );
+      pasarela.verificarPago.mockRejectedValue(
+        new BadGatewayException('sin conexión'),
+      );
+
+      const pago = await service.consultarPago(TRANSACTION_ID);
+
+      expect(pago.estado).toBe('PAGADO');
+      expect(pago).not.toHaveProperty('recibo_url');
+      expect(errorRef.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operacion: 'VERIFICAR_PAGO',
+          origen: 'CONSULTA_ESTADO',
+        }),
+      );
     });
 
     it('should fall back to the notification token for legacy payments', async () => {

@@ -29,6 +29,7 @@ function makeDetalle(overrides: Record<string, any> = {}) {
     notification_token: 'token-seguro',
     conciliation_date: '2026-11-02T16:09:00.859Z',
     bank: 'Banco Estado',
+    receipt_url: 'https://khipu.test/receipt/abc123xyz456',
     ...overrides,
   };
 }
@@ -261,6 +262,7 @@ describe('KhipuPasarela', () => {
         referenciaExterna: 'abc123xyz456',
         banco: 'Banco Estado',
         pagadoEn: new Date('2026-11-02T16:09:00.859Z'),
+        reciboUrl: 'https://khipu.test/receipt/abc123xyz456',
       });
     });
 
@@ -301,6 +303,23 @@ describe('KhipuPasarela', () => {
       const verificado = await pasarela.verificarPago('abc123xyz456');
 
       expect(verificado).not.toHaveProperty('pagadoEn');
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['blank', '   '],
+      ['http', 'http://khipu.test/receipt/abc123xyz456'],
+      ['javascript', 'javascript:alert(1)'],
+      ['malformed', 'no-es-una-url'],
+    ])('should ignore a %s receipt url', async (_label, receiptUrl) => {
+      mockFetch.mockResolvedValue(
+        jsonResponse(makeDetalle({ receipt_url: receiptUrl })),
+      );
+
+      const verificado = await pasarela.verificarPago('token-seguro');
+
+      expect(verificado).not.toHaveProperty('reciboUrl');
     });
 
     it('should return null when Khipu does not report a transaction id', async () => {

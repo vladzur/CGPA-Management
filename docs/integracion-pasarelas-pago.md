@@ -122,6 +122,7 @@ Colección de Firestore **`pagos`**, documento con id = `transaction_id`.
 | `estado_detalle` | string? | Detalle informado por el proveedor. |
 | `banco` | string? | Banco de origen, si el proveedor lo informa. |
 | `url_pago` | string? | Portal de pago usado en la redirección. |
+| `recibo_url` | string? | URL del comprobante oficial emitido por la pasarela; se guarda con el pago y se expone solo en estado `PAGADO`. |
 | `pagado_en` | timestamp? | Se fija una sola vez al confirmar el pago. |
 | `creado_en` / `actualizado_en` | timestamp | Auditoría básica. |
 
@@ -187,8 +188,9 @@ identificador interno, ni las URLs de retorno, ni el monto: todo eso lo genera e
 que un cliente no pueda alterarlo.
 
 `PagoVerificado` devuelve `transactionId`, `monto`, `moneda`, `estado`, y opcionalmente
-`estadoDetalle`, `referenciaExterna`, `banco` y `pagadoEn`. El orquestador usa `monto` y `moneda`
-para contrastar contra el registro local.
+`estadoDetalle`, `referenciaExterna`, `banco`, `pagadoEn` y `reciboUrl`. El orquestador usa `monto`
+y `moneda` para contrastar contra el registro local. `reciboUrl` debe ser una URL absoluta
+`https:`; si no lo es, se ignora.
 
 Cuando el proveedor responde con error o no hay comunicación, la pasarela lanza `ErrorPasarela`
 con `{ proveedor, operacion, status, codigo, mensaje }`. El orquestador lo registra en
@@ -208,8 +210,8 @@ con `{ proveedor, operacion, status, codigo, mensaje }`. El orquestador lo regis
 | `GET` | `/api/pagos/errores` | `ADMIN` activo | Últimos 100 errores reales de pasarelas |
 
 `GET /api/pagos/:transactionId` devuelve solo `transaction_id`, `proveedor`, `asunto`, `moneda`,
-`monto`, `tipo_aporte`, `estado`, `estado_detalle`, `banco`, `pagado_en`, `creado_en` y
-`actualizado_en`.
+`monto`, `tipo_aporte`, `estado`, `estado_detalle`, `banco`, `recibo_url` (solo si está `PAGADO`),
+`pagado_en`, `creado_en` y `actualizado_en`.
 
 Si el cobro sigue `PENDIENTE` y ya tiene `referencia_externa` (o `token_notificacion`), la consulta
 reconcilia contra la pasarela antes de responder: el apoderado no depende de que el webhook haya
@@ -233,8 +235,11 @@ retorno propio puede construir la redirección sin confiar en el cuerpo de la pe
 5. El pagador paga y vuelve a `/pagar/confirmacion?transaction_id=…`.
 6. El proveedor notifica a `POST /api/pagos/:proveedor/webhook`.
 7. El orquestador pide a la pasarela que **verifique el pago servidor a servidor** y aplica el
-   resultado de forma idempotente.
-8. La directiva revisa el cobro en `/admin/pagos` y lo concilia manualmente con la contabilidad.
+   resultado de forma idempotente. Si el pago queda `PAGADO`, guarda el `recibo_url` que informa
+   la pasarela.
+8. La confirmación muestra **“Descargar comprobante”**. Si el pago estaba `PAGADO` sin comprobante,
+   la consulta vuelve a verificar con la pasarela para completarlo.
+9. La directiva revisa el cobro en `/admin/pagos` y lo concilia manualmente con la contabilidad.
 
 ---
 
@@ -293,7 +298,8 @@ El catálogo `PUBLIC_ROUTES` conserva la ruta para los metadatos y el prerender;
    monto/moneda no coinciden.
 5. **Datos personales**: la consulta pública omite correo, nombre, familia o estudiante y
    `token_notificacion`. El panel `/admin/pagos` los muestra solo a un ADMIN activo, autenticado
-   contra la API.
+   contra la API. `recibo_url` se expone solo en `PAGADO`; la confirmación usa el `transaction_id`
+   como enlace de acceso, por lo que no debe compartirse públicamente.
 6. **Firestore**: las reglas bloquean cualquier lectura/escritura directa a `pagos` y a
    `pagos_errores`; solo el Admin SDK opera ambas colecciones.
 7. **Trazabilidad**: los errores de comunicación se registran con `Logger` (nunca se registran

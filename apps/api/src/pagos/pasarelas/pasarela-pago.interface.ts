@@ -54,6 +54,8 @@ export interface PagoVerificado {
   referenciaExterna?: string;
   banco?: string;
   pagadoEn?: Date;
+  /** URL del comprobante oficial emitido por la pasarela, si la informa. */
+  reciboUrl?: string;
 }
 
 /** Detalle normalizado de un error de pasarela, apto para auditoría. */

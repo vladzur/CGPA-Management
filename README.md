@@ -99,6 +99,8 @@ mediante **transferencia bancaria simplificada**. La implementación actual usa 
 - **Cuota anual:** `$10.000` por familia, no por estudiante. El monto viene sugerido y se puede
   ajustar para un pago parcial. Puede indicar familia o estudiante de forma opcional.
 - **Donación voluntaria:** cualquier persona puede aportar un monto libre.
+- **Comprobante:** al confirmarse el pago, la página de confirmación muestra un enlace al
+  comprobante oficial emitido por Khipu. La aplicación no envía correo.
 
 > **Documentación técnica completa:** [docs/integracion-pasarelas-pago.md](docs/integracion-pasarelas-pago.md)
 > — arquitectura, modelo de datos, contrato `PasarelaPago` y **procedimiento paso a paso para
@@ -120,7 +122,9 @@ mediante **transferencia bancaria simplificada**. La implementación actual usa 
 5. El backend **nunca confía en el cuerpo de la notificación**: cada pasarela verifica el pago
    servidor a servidor y solo entonces se actualiza el registro local. El proceso es idempotente y
    valida que el monto y la moneda coincidan con el cobro original.
-6. La directiva revisa el cobro en `/admin/pagos` y lo concilia manualmente con la contabilidad.
+6. Si el pago queda `PAGADO`, la confirmación muestra el enlace **“Descargar comprobante”**
+   (`recibo_url`). Los pagos antiguos sin comprobante se completan al abrir la confirmación.
+7. La directiva revisa el cobro en `/admin/pagos` y lo concilia manualmente con la contabilidad.
 
 ### Endpoints
 
@@ -128,7 +132,7 @@ mediante **transferencia bancaria simplificada**. La implementación actual usa 
 |---|---|---|---|
 | `POST` | `/api/pagos/:proveedor` | Público | Crea el cobro y devuelve `payment_url`. |
 | `POST` | `/api/pagos/:proveedor/webhook` | Público | Recibe la notificación y verifica el pago. |
-| `GET` | `/api/pagos/:transactionId` | Público | Estado del cobro (sin datos personales ni tokens). |
+| `GET` | `/api/pagos/:transactionId` | Público | Estado del cobro (sin datos personales ni tokens; incluye `recibo_url` si está `PAGADO`). |
 | `GET` | `/api/pagos` | `ADMIN` activo | Últimos 200 cobros para la directiva. |
 
 Valores de `:proveedor`: `khipu`.
@@ -149,13 +153,16 @@ páginas de confirmación. El procedimiento completo está en
 
 Los cobros se guardan en la colección `pagos`, usando el `transaction_id` como id del documento y
 con un campo `proveedor` que indica la pasarela. Además de los datos del pagador y del cobro, cada
-registro guarda `tipo_aporte` (`CUOTA_ANUAL`/`DONACION`), `periodo` (año de la cuota) y
-`estudiante` (opcional, solo cuota). Los estados internos son `PENDIENTE`, `PAGADO`, `CANCELADO` y
-`FALLIDO`; cada pasarela los traduce desde su propio vocabulario (`done`, `verifying`, `pending` en
-Khipu).
+registro guarda `tipo_aporte` (`CUOTA_ANUAL`/`DONACION`), `periodo` (año de la cuota),
+`estudiante` (opcional, solo cuota) y `recibo_url` (comprobante oficial, solo pagos `PAGADO`). Los
+estados internos son `PENDIENTE`, `PAGADO`, `CANCELADO` y `FALLIDO`; cada pasarela los traduce desde
+su propio vocabulario (`done`, `verifying`, `pending` en Khipu).
 
 La directiva revisa los cobros en **`/admin/pagos`**: fecha, tipo, monto, estado, pagador,
-familia o estudiante, banco y referencia. La misma vista incluye los errores reales de las pasarelas.
+familia o estudiante, banco, referencia y enlace al comprobante. Los pagos `PENDIENTE` se ocultan
+por defecto en la tabla; se pueden mostrar con la casilla **“Mostrar pagos pendientes”** o con el
+filtro de estado, sin borrar ni cambiar su estado. La misma vista incluye los errores reales de las
+pasarelas.
 
 > El pago confirmado **no** crea automáticamente una transacción de ingreso: la directiva decide
 > cuándo conciliarlo en la contabilidad del CGPA con su respaldo correspondiente.
