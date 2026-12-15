@@ -36,6 +36,7 @@ const loading = ref(true);
 const error = ref('');
 const tipoFiltro = ref<TipoAporte | ''>('');
 const estadoFiltro = ref<EstadoPago | ''>('');
+const mostrarPendientes = ref(false);
 
 const fetchPagos = async (): Promise<void> => {
   loading.value = true;
@@ -77,8 +78,9 @@ const filtrados = computed(() =>
   pagos.value.filter((pago) => {
     const coincideTipo =
       !tipoFiltro.value || pago.tipo_aporte === tipoFiltro.value;
-    const coincideEstado =
-      !estadoFiltro.value || pago.estado === estadoFiltro.value;
+    const coincideEstado = estadoFiltro.value
+      ? pago.estado === estadoFiltro.value
+      : mostrarPendientes.value || pago.estado !== 'PENDIENTE';
 
     return coincideTipo && coincideEstado;
   }),
@@ -152,7 +154,7 @@ onMounted(() => {
       <div class="stat bg-base-100 rounded-box border border-base-200">
         <div class="stat-title">Pendientes</div>
         <div class="stat-value text-2xl text-warning">{{ pendientes }}</div>
-        <div class="stat-desc">Aún sin confirmación bancaria</div>
+        <div class="stat-desc">Ocultos en la tabla por defecto</div>
       </div>
     </div>
 
@@ -176,6 +178,21 @@ onMounted(() => {
           </option>
         </select>
       </label>
+
+      <div class="form-control">
+        <span class="label-text mb-1">Intentos pendientes</span>
+        <label class="label cursor-pointer justify-start gap-2 p-0 min-h-0 h-8">
+          <input
+            v-model="mostrarPendientes"
+            type="checkbox"
+            class="checkbox checkbox-sm"
+            :disabled="Boolean(estadoFiltro)"
+          />
+          <span class="label-text">
+            Mostrar pagos pendientes ({{ pendientes }})
+          </span>
+        </label>
+      </div>
     </div>
 
     <div v-if="error" class="alert alert-error mb-6">
@@ -192,7 +209,15 @@ onMounted(() => {
     >
       <div class="card-body items-center text-center py-14">
         <h2 class="card-title">No hay pagos para mostrar</h2>
-        <p class="text-base-content/70 max-w-lg">
+        <p
+          v-if="!mostrarPendientes && !estadoFiltro && pendientes > 0"
+          class="text-base-content/70 max-w-lg"
+        >
+          Hay intentos pendientes ocultos ({{ pendientes }}). Activa «Mostrar
+          pagos pendientes» o selecciona «Pendiente de confirmación» en el
+          filtro de estado para verlos.
+        </p>
+        <p v-else class="text-base-content/70 max-w-lg">
           Cuando un apoderado pague la cuota anual o alguien realice una
           donación, el cobro aparecerá aquí con su estado y sus datos de
           conciliación.
@@ -245,7 +270,18 @@ onMounted(() => {
             </td>
             <td class="text-sm">{{ pago.estudiante || '—' }}</td>
             <td class="text-sm">{{ pago.banco || '—' }}</td>
-            <td class="font-mono text-xs">{{ pago.transaction_id }}</td>
+            <td class="font-mono text-xs">
+              <div>{{ pago.transaction_id }}</div>
+              <a
+                v-if="pago.recibo_url"
+                :href="pago.recibo_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="link link-primary font-sans"
+              >
+                Comprobante
+              </a>
+            </td>
           </tr>
         </tbody>
       </table>

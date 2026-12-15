@@ -140,12 +140,73 @@ describe('AdminPagos', () => {
     await selects[0].setValue('DONACION');
 
     expect(wrapper.text()).not.toContain('Apoderado Cuota');
-    expect(wrapper.text()).toContain('Donante Voluntario');
+    expect(wrapper.text()).not.toContain('Donante Voluntario');
 
     await selects[1].setValue('PENDIENTE');
 
     expect(wrapper.text()).toContain('Donante Voluntario');
     expect(wrapper.text()).toContain('$5.000');
+  });
+
+  it('should hide pending attempts by default and show them on demand', async () => {
+    respondWith({
+      pagos: [
+        makePago({ id: 'pagado', pagador_nombre: 'Apoderado Pagado' }),
+        makePago({
+          id: 'pendiente',
+          pagador_nombre: 'Apoderado Pendiente',
+          estado: 'PENDIENTE',
+        }),
+      ],
+    });
+
+    const wrapper = mount(AdminPagos);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Apoderado Pagado');
+    expect(wrapper.text()).not.toContain('Apoderado Pendiente');
+    expect(wrapper.text()).toContain('Mostrar pagos pendientes (1)');
+
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+
+    expect(wrapper.text()).toContain('Apoderado Pendiente');
+  });
+
+  it('should show the pending empty state when all attempts are hidden', async () => {
+    respondWith({
+      pagos: [
+        makePago({
+          id: 'pendiente',
+          estado: 'PENDIENTE',
+          pagador_nombre: 'Apoderado Pendiente',
+        }),
+      ],
+    });
+
+    const wrapper = mount(AdminPagos);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('No hay pagos para mostrar');
+    expect(wrapper.text()).toContain('intentos pendientes ocultos (1)');
+  });
+
+  it('should show the receipt link when the payment has one', async () => {
+    respondWith({
+      pagos: [
+        makePago({
+          recibo_url: 'https://khipu.test/receipt/abc123',
+        }),
+      ],
+    });
+
+    const wrapper = mount(AdminPagos);
+    await flushPromises();
+
+    const link = wrapper.find('a[href="https://khipu.test/receipt/abc123"]');
+    expect(link.exists()).toBe(true);
+    expect(link.text()).toContain('Comprobante');
+    expect(link.attributes('target')).toBe('_blank');
+    expect(link.attributes('rel')).toContain('noopener');
   });
 
   it('should show an empty state when there are no payments', async () => {
