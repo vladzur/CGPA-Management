@@ -146,7 +146,10 @@ Resultado esperado:
   - `periodo = 2027`,
   - `estado = PAGADO`,
   - `referencia_externa`, `pagado_en`, `banco`,
+  - `recibo_url` (comprobante oficial de Khipu),
   - `estudiante` si se informó;
+- la confirmación muestra el botón **“Descargar comprobante”** y el PDF abre en
+  una pestaña nueva;
 - en `/admin/pagos` aparece la fila y suma al total confirmado.
 
 ### 5.2 Donación voluntaria
@@ -189,7 +192,24 @@ Khipu **no** notifica cancelaciones: el cobro queda `PENDIENTE` hasta su
 La página de confirmación consulta `GET /api/pagos/:transaction_id` cada 3
 segundos y, si el cobro sigue `PENDIENTE`, reconcilia contra Khipu con
 `GET /v3/payments/{payment_id}`. Esto cubre el caso en que el webhook demore o
-falle; no es necesario esperar la notificación para ver el estado.
+falle; no es necesario esperar la notificación para ver el estado. Si el pago
+ya está `PAGADO` pero aún no tiene `recibo_url`, la consulta también reconcilia
+una vez para completar el comprobante.
+
+### 5.6 Comprobante y filtro visual de pendientes
+
+1. Con un pago `PAGADO`, abrir `/pagar/confirmacion?transaction_id=…` y
+   verificar que aparece **“Descargar comprobante”**; el enlace debe abrir el
+   PDF de Khipu en una pestaña nueva.
+2. Abrir la confirmación de un pago antiguo `PAGADO` sin `recibo_url`; al
+   reconciliar debe aparecer el enlace sin cambiar el estado.
+3. En `/admin/pagos`, confirmar que los pagos `PENDIENTE` no aparecen en la
+   tabla por defecto, pero el contador de **Pendientes** los sigue mostrando.
+4. Activar **“Mostrar pagos pendientes”** o seleccionar **Pendiente de
+   confirmación** en el filtro de estado; los intentos deben aparecer sin
+   borrarse ni cambiar de estado.
+5. Verificar que un pago con comprobante muestra el enlace **Comprobante** en
+   `/admin/pagos`.
 
 ---
 
@@ -228,7 +248,10 @@ En la consola de Firebase → Firestore → colección `pagos`, abrir el documen
 ### Panel de administración
 
 Entrar como ADMIN a `https://cgpagrahambell.cl/admin/pagos`. La tabla muestra
-fecha, tipo, monto, estado, pagador, familia o estudiante, banco y referencia.
+fecha, tipo, monto, estado, pagador, familia o estudiante, banco, referencia y
+el enlace **Comprobante** cuando existe. Los pagos `PENDIENTE` se ocultan por
+defecto y se muestran con la casilla **Mostrar pagos pendientes** o el filtro de
+estado; no se borran ni cambian de estado.
 
 ---
 
